@@ -2,8 +2,8 @@
 name: react-hook-form
 description:
   Correct React Hook Form usage anywhere in the monorepo — data flow, subscriptions,
-  reset, dirty state, number inputs, controlled-input rules, and forms inside
-  dialogs/sheets. Load this BEFORE writing or modifying ANY form code, adding a
+  reset, dirty state, number inputs, controlled-input rules, submit buttons, and forms
+  inside dialogs/sheets. Load this BEFORE writing or modifying ANY form code, adding a
   field to an existing form, touching watch/useWatch/formState/getValues/setValue/reset,
   wiring a form into a dialog or sheet, or building a submit/cancel footer — even
   when the change looks trivial. The codebase contains widespread RHF anti-patterns;
@@ -14,10 +14,10 @@ description:
 # React Hook Form
 
 How to write forms that stay correct as they grow. The existing codebase is **not**
-a safe reference: `form.watch()` off prop-drilled form objects, watches,
-unguarded `valueAsNumber`, `?? undefined` controlled values, and raw `register()`
-spread onto plain `<input>`s are all common in older code and all wrong. Follow
-this skill, not the neighboring file.
+a safe reference: `form.watch()` off prop-drilled form objects, unguarded
+`valueAsNumber`, `?? undefined` controlled values, and raw `register()` spread onto
+plain `<input>`s are all common in older code and all wrong. Follow this skill (and
+the examples that ship with it), not the neighboring file.
 
 **Policy — fix what you touch.** New code must follow these rules. When you modify
 existing form code, upgrade the specific fields/hooks/components you're editing to
@@ -25,11 +25,40 @@ match (e.g. a component you touch that calls `form.watch` gets converted to
 `useWatch`). Leave untouched code alone, but tell the user about anti-patterns you
 noticed and didn't fix.
 
+## Examples
+
+Working reference implementations live in the `default/example/` directory, next to
+this `SKILL.md` file. Read them before writing a form — they are the source of truth
+for structure, imports, `data-testid` naming, and footer layout:
+
+- `default/example/new-partner-form.tsx` — **create** form on a page: static
+  `defaultValues`, `SubmitButton`, server error mapped onto a field, `form.reset()`
+  then navigate on success.
+- `default/example/edit-partner-form.tsx` — **edit** form: record passed as a prop
+  and fed to `values:`, `isDirty`-gated Save, Cancel button, `onSuccess`/`onCancel`
+  callbacks.
+- `default/example/edit-partner-button.tsx` — the **overlay owner** for the edit
+  form: only `open` state, trigger, and dialog chrome.
+
+If a rule below and an example ever disagree, tell the user and follow the rule.
+
+## File naming: every form file ends in `-form.tsx`
+
+**Any file that calls `useForm` must be named `<file-name>-form.tsx`** — e.g.
+`new-partner-form.tsx`, `edit-faculty-form.tsx`. The exported component is
+`<Name>Form` in PascalCase (`NewPartnerForm`). No `partner-edit.tsx`,
+`PartnerFormDialog.tsx`, or `edit-partner.tsx` for a file that owns a form.
+
+Files that own only an overlay (`open` state, trigger, title/description) are not
+forms and keep their own suffix: `<name>-button.tsx`, `<name>-dialog.tsx`, or
+`<name>-sheet.tsx`. They import the sibling `<name>-form.tsx`.
+
 ## Forms in a dialog or sheet: always their own component
 
 **Any form rendered inside a `Dialog`, `Sheet`, `Drawer`, `Popover`, or similar
-overlay — create _and_ edit — lives in its own file/component, and `useForm` is
-called inside that component, never in the component that owns the overlay.**
+overlay — create _and_ edit — lives in its own `<name>-form.tsx` file, and
+`useForm` is called inside that component, never in the component that owns the
+overlay.**
 
 Why: the overlay's content unmounts when it closes. If `useForm` (and
 `useMutation`) live in a child component rendered _inside_ the content, closing
@@ -58,6 +87,9 @@ Rules:
   form component (see "defaultValues, server data, and reset"). Because the form
   remounts on every open, it re-initializes from the latest record each time —
   no reset-on-open effect needed.
+- **`onSuccess` / `onCancel` are optional props** on the form
+  (`onSuccess?: () => void`, `onCancel?: () => void`). Render the Cancel button
+  only when `onCancel` is provided.
 - **Put the submit/cancel footer inside the form component**, not in the
   overlay owner. That keeps `isDirty`, `isPending`, and the submit handler next
   to the `useForm` call, and avoids the `form={FORM_ID}` external-button
@@ -136,9 +168,10 @@ export function EditPartnerForm({
 }
 ```
 
-The same applies to **create** forms: `CreatePartnerDialog` owns `open` and the
-trigger, `CreatePartnerForm` owns `useForm` with static `defaultValues`. Closing
-and reopening yields an empty form with no stale errors.
+The same applies to **create** forms shown in an overlay: `CreatePartnerDialog` owns
+`open` and the trigger, `CreatePartnerForm` (in `create-partner-form.tsx`) owns
+`useForm` with static `defaultValues`. Closing and reopening yields an empty form
+with no stale errors.
 
 Note that `onSuccess` / `onCancel` only close the overlay — they don't call
 `form.reset()`. Unmounting already discards the form, so a reset-on-close is
@@ -146,8 +179,8 @@ redundant. (Re-baselining with `reset(response)` after a successful save, per th
 section below, is still correct for forms that stay open after saving.)
 
 When touching an existing dialog/sheet that calls `useForm` in the overlay owner,
-extract the form into its own file as part of the change (per the fix-what-you-touch
-policy).
+extract the form into its own `<name>-form.tsx` as part of the change (per the
+fix-what-you-touch policy).
 
 ## Always wire fields with `Controller` — never bare `register`, never `FormField`
 
@@ -184,7 +217,8 @@ a file you're touching, convert it to match.
 Every field is wrapped in `<Field>` inside a `<FieldGroup>`, with an explicit
 `Controller` per field — no `FormProvider`/context. `fieldState` comes straight
 off the render prop and is passed to `FieldError` explicitly, right next to the
-`field` it belongs to:
+`field` it belongs to. Optional helper text goes in `FieldDescription`, between the
+input and the error:
 
 ```tsx
 function MyForm() {
@@ -195,30 +229,33 @@ function MyForm() {
   });
 
   return (
-    <FieldGroup>
-      <Controller
-        control={form.control}
-        name="name"
-        render={({ field, fieldState }) => (
-          <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor={`${id}-${field.name}`}>Full Name</FieldLabel>
-            <Input
-              {...field}
-              id={`${id}-${field.name}`}
-              aria-invalid={fieldState.invalid}
-            />
-            {fieldState.error && <FieldError errors={[fieldState.error]} />}
-          </Field>
-        )}
-      />
-    </FieldGroup>
+    <form data-testid="my-form" onSubmit={form.handleSubmit(onSubmit)}>
+      <FieldGroup>
+        <Controller
+          control={form.control}
+          name="name"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={`${id}-${field.name}`}>Full Name</FieldLabel>
+              <Input
+                {...field}
+                id={`${id}-${field.name}`}
+                aria-invalid={fieldState.invalid}
+              />
+              <FieldDescription>Optional helper text.</FieldDescription>
+              {fieldState.error && <FieldError errors={[fieldState.error]} />}
+            </Field>
+          )}
+        />
+      </FieldGroup>
+    </form>
   );
 }
 ```
 
 This per-field `fieldState` from the `Controller` render prop is a natural fit
 for the "one read path per value" and "consume what you subscribed to" rules
-above — there's no separate `formState` destructure to drift out of sync,
+below — there's no separate `formState` destructure to drift out of sync,
 because the error for a field lives right next to its `field` in the same
 render prop.
 
@@ -229,9 +266,20 @@ uniqueness across fields in the same form; `useId()` guarantees uniqueness
 across mounts of the _same_ form (two open edit dialogs, a repeated form in a
 list). A literal `id="name"` works until the form renders twice, at which point
 both instances share a DOM id, `htmlFor` starts pointing at whichever input
-rendered first, and clicking one label can focus the wrong field. This is the
-same class of bug the `FORM_ID` guidance below addresses, and can reuse the
-same `useId()` call.
+rendered first, and clicking one label can focus the wrong field.
+
+**Transforming input on change.** When a field normalizes what the user types
+(e.g. upper-casing a code), spread `{...field}` first and then override
+`onChange` after it, calling `field.onChange` with the transformed value:
+
+```tsx
+<Input
+  {...field}
+  id={`${id}-${field.name}`}
+  aria-invalid={fieldState.invalid}
+  onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+/>
+```
 
 ## Reading values, by location
 
@@ -252,6 +300,9 @@ same `useId()` call.
   every keystroke in every field. Subscribe to the specific names you use.
 - `watch(callback)` is deprecated — use `subscribe()` for render-free listeners,
   and always return its cleanup from `useEffect`.
+- For a one-off dependent display inside a single `Controller` (e.g. a description
+  that echoes the field's own value), use `field.value` from the render prop — no
+  extra subscription needed.
 
 ```tsx
 // ❌ common in the codebase — all three subscriptions hoist to the form owner
@@ -274,27 +325,23 @@ function Fields({ control }: { control: Control<FormValues> }) {
 
 zod schema → `z.input` type (or `z.infer` if the schema has no coerced/
 transformed fields — see "Type `FormValues`" under Number inputs) → `useForm`
-with `zodResolver` and **complete**
-`defaultValues` → `FieldGroup` + `Controller` + `Field`/`FieldLabel`/`FieldError`
-above → primitive from `ui`.
-Layout/container choices (Card vs Sheet, `layout=` variants) are covered by the
-`studio-ui-patterns` skill and the demos in
-`apps/design-system/registry/default/example/`
-(`form-patterns-pagelayout.tsx`, `form-patterns-sidepanel.tsx`) — check them
-before inventing structure. If the form is shown in a dialog or sheet, it is its
-own component in its own file (see "Forms in a dialog or sheet" above).
+with `zodResolver` and **complete** `defaultValues` → `FieldGroup` + `Controller`
+
+- `Field`/`FieldLabel`/`FieldError` above → primitive from `ui` → footer with
+  `SubmitButton` (see "Submit button"). If the form is
+  shown in a dialog or sheet, it is its own `-form.tsx` component (see "Forms in a
+  dialog or sheet" above).
 
 ```tsx
-// data/validation-limits.ts — module level, exported, reused by schema + UI
+// Validation limits — exported from the feature's validation-limits module,
+// reused by schema + UI
 export const POOL_VALIDATION = {
   MAX_CONNECTIONS_MIN: 1,
 } as const
 
 // Module level — static references, not recreated on every render
-const FORM_ID = 'pool-config-form'
-
 const FormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
+  name: z.string().trim().min(1, 'Name is required'),
   maxConnections: z
     .union([
       z.literal(''),
@@ -307,7 +354,7 @@ const FormSchema = z.object({
     ])
     .refine((v) => v !== '', 'Max connections is required'),
 })
-// z.input, not z.infer — see "Typing coerced fields" below
+// z.input, not z.infer — see "Type FormValues" below
 type FormValues = z.input<typeof FormSchema>
 
 const defaultValues: FormValues = { name: '', maxConnections: '' }
@@ -332,34 +379,29 @@ const form = useForm<FormValues>({
 />
 ```
 
-Define the schema, `type`, static `defaultValues`, and the form's id at module
-level, outside the component. Rebuilding them per render is wasted work and
-unstable references — RHF reads `defaultValues` only on the first render, but
-anything else comparing against these objects sees a fresh identity each time.
-When they genuinely depend on runtime data, build the schema with `useMemo` and
-feed server-driven defaults through the `values` option (next section) instead
-of hoisting.
+Define the schema, `type`, and static `defaultValues` at module level, outside the
+component. Rebuilding them per render is wasted work and unstable references — RHF
+reads `defaultValues` only on the first render, but anything else comparing against
+these objects sees a fresh identity each time. When they genuinely depend on runtime
+data, build the schema with `useMemo` and feed server-driven defaults through the
+`values` option (next section) instead of hoisting.
 
-Submit buttons living outside the `<form>` (sheet/dialog footers) use the same
-module-level `FORM_ID` via `form={FORM_ID}` on the button. Prefer putting the
-footer inside the form component instead (see "Forms in a dialog or sheet"), which
-makes this unnecessary. A module-level id is
-only safe for singleton forms — if the component can mount more than once at a
-time, duplicate ids make external buttons submit the first matching form, so
-mint a per-instance id instead. Reuse the same `useId()` call from the field-id
-guidance above for this: `const id = useId()`, then the `<form>`'s own id is
-`id` (or `` `${id}-form` `` if you want it visually distinct) and each field's
-id is `` `${id}-${field.name}` `` — one call, no separate id scheme to keep in
-sync. When a form/dialog is rendered once per list row and you also need
-stable per-instance selectors for e2e tests, suffix `data-testid` with an
-incoming `index`/record-id prop instead (e.g.
-`` `edit-faculty-name-${index}` ``) — that's a testing concern, separate from
-`useId()`'s job of keeping `id`/`htmlFor` unique, and both can coexist on the
-same element.
+**Text fields `.trim()` before length checks** (`z.string().trim().min(…)`) so
+whitespace-only input can't pass validation.
+
+If the submit button must live outside the `<form>` (an overlay footer forced out
+of the content slot), give the `<form>` a per-instance id and point the button at
+it with `form={…}`. Reuse the same `useId()` call from the field-id guidance:
+the `<form>`'s id is `id` (or `` `${id}-form` `` if you want it visually distinct)
+and each field's id is `` `${id}-${field.name}` `` — one call, no separate id
+scheme to keep in sync. Never use a module-level constant id for this: if the
+component can mount more than once at a time, duplicate ids make the external
+button submit the first matching form. Prefer putting the footer inside the form
+component instead, which makes this unnecessary.
 
 For the numeric literals inside a schema like `maxConnections` above, see
-**Validation limits: define once, reuse everywhere** below — don't let a bare
-number sit only inside `.gte()`/`.lte()`/`.min()`/`.max()`.
+**Validation limits** below — don't let a bare number sit only inside
+`.gte()`/`.lte()`/`.min()`/`.max()`.
 
 ## Validation limits: define once, reuse everywhere
 
@@ -369,42 +411,32 @@ a bare number that appears twice: once inside the validator call and again,
 independently, inside its message string.
 
 ```tsx
-// features/faculty/data/validation-limits.ts
-export const FACULTY_VALIDATION = {
+// the feature's validation-limits module
+export const PARTNER_VALIDATION = {
   NAME_MIN: 3,
   NAME_MAX: 60,
-  DESIGNATION_MIN: 2,
-  DESIGNATION_MAX: 20,
+  CODE_MIN: 2,
+  CODE_MAX: 10,
 } as const;
 
 // schema
-const formSchema = z.object({
+const FormSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(FACULTY_VALIDATION.NAME_MIN, {
-      message: `Name must be at least ${FACULTY_VALIDATION.NAME_MIN} characters`,
+    .min(PARTNER_VALIDATION.NAME_MIN, {
+      message: `Partner name must be at least ${PARTNER_VALIDATION.NAME_MIN} characters`,
     })
-    .max(FACULTY_VALIDATION.NAME_MAX, {
-      message: `Name must be at most ${FACULTY_VALIDATION.NAME_MAX} characters`,
-    }),
-  designation: z
-    .string()
-    .trim()
-    .min(FACULTY_VALIDATION.DESIGNATION_MIN, {
-      message: `Designation must be at least ${FACULTY_VALIDATION.DESIGNATION_MIN} characters`,
-    })
-    .max(FACULTY_VALIDATION.DESIGNATION_MAX, {
-      message: `Designation must be at most ${FACULTY_VALIDATION.DESIGNATION_MAX} characters`,
+    .max(PARTNER_VALIDATION.NAME_MAX, {
+      message: `Partner name must be at most ${PARTNER_VALIDATION.NAME_MAX} characters`,
     }),
 });
 ```
 
-- One object per feature (or a shared one for a cross-feature limit),
-  colocated under that feature's `data/`/`types/` folder and **exported** —
-  not a `const` scoped to the file that owns the schema. Exporting it lets the
-  same numbers drive an input's `maxLength`, a character counter, or a
-  backend-parity check without a second copy of the limit appearing there too.
+- One object per feature (or a shared one for a cross-feature limit), kept in its
+  own module and **exported** — not a `const` scoped to the file that owns the
+  schema. Exporting it lets the same numbers drive an input's `maxLength`, a
+  character counter, or a backend-parity check without a second copy of the limit.
 - Name keys `SCREAMING_SNAKE_CASE`, suffixed `_MIN`/`_MAX` (or `_LENGTH`,
   `_COUNT`, etc. for a single-sided limit).
 - **Interpolate the same constant into the message — never write the number
@@ -412,36 +444,40 @@ const formSchema = z.object({
   places; change one during a later edit and the validator and the message the
   user reads silently disagree.
 - Applies anywhere a schema encodes a business rule as a number: string
-  lengths, numeric ranges (`gte`/`lte`, as with `maxConnections` above), array
-  lengths (`.min(1, ...)` on a `useFieldArray`), and so on.
+  lengths, numeric ranges (`gte`/`lte`), array lengths (`.min(1, ...)` on a
+  `useFieldArray`), and so on.
 
 ## defaultValues, server data, and reset
 
 - **Provide a complete `defaultValues` object — every field, no `undefined`.**
   `isDirty`, `dirtyFields`, and Cancel-reset all compare against it; a missing or
   `undefined` default breaks all three, and `undefined` also makes React treat the
-  input as uncontrolled (see below).
+  input as uncontrolled (see below). Edit forms still declare static
+  `defaultValues` _and_ pass `values:` — `defaultValues` is the empty/fallback
+  shape, `values` is the record.
 - **Form populated from data the parent already has — a query, or a prop like an
   already-fetched row object — use the `values` option, not a hand-rolled
   `useEffect(() => form.reset(...), [deps])`.** `values` reacts automatically
   whenever the referenced fields change and resets the form for you; a
   `useEffect` that calls `reset()` is doing that job manually and worse — it
   re-runs on whatever dependency array you wrote, is easy to under- or
-  over-specify (e.g. depending on `form.reset` instead of the source data), and
-  is exactly the anti-pattern this section exists to avoid, even when the source
-  is a prop (e.g. an edit-dialog opened with a specific record) rather than a
-  query directly:
+  over-specify, and is exactly the anti-pattern this section exists to avoid, even
+  when the source is a prop (e.g. an edit-dialog opened with a specific record):
 
   ```tsx
   // ❌ manual reset-on-prop-change — drop this
   React.useEffect(() => {
-    form.reset({ name: faculty.name, designation: faculty.designation });
-  }, [faculty.name, faculty.designation, form.reset]);
+    form.reset({ name: partner.name, logoText: partner.logo_initials ?? "" });
+  }, [partner.name, partner.logo_initials, form.reset]);
 
-  // ✅ let RHF react to the prop itself
+  // ✅ let RHF react to the prop itself; normalize null → '' at the boundary
   const form = useForm<FormValues>({
     resolver: zodResolver(FormSchema),
-    values: { name: faculty.name, designation: faculty.designation },
+    defaultValues,
+    values: {
+      name: partner.name,
+      logoText: partner.logo_initials ?? "",
+    },
   });
   ```
 
@@ -463,17 +499,18 @@ const formSchema = z.object({
   sent — if the server normalizes or fills values, it baselines the form to data
   that was never saved. A bare `reset()` reverts to the _previous_ defaults —
   wrong after a save. (Forms in a dialog/sheet that close on success don't need
-  this — the form unmounts; see "Forms in a dialog or sheet".)
+  this — the form unmounts. A create form that navigates away on success calls
+  `form.reset()` just before navigating, as in the create example.)
 - Cancel buttons call `form.reset()` in forms that stay mounted (page forms,
-  inline cards). In a dialog/sheet form, Cancel just closes the overlay — the
-  form unmounts and the next open starts fresh. A page-form Cancel only visually
-  restores fields whose values round-trip through defined, controlled values —
-  which is why the null rules below matter.
+  inline cards). In a dialog/sheet form, Cancel just calls `onCancel` to close the
+  overlay — the form unmounts and the next open starts fresh. A page-form Cancel
+  only visually restores fields whose values round-trip through defined,
+  controlled values — which is why the null rules below matter.
 - **Gate the submit button on `isDirty` in edit forms.** Where the form is
   editing an existing record rather than creating a new one, disable Save while
-  `!form.formState.isDirty` (in addition to the mutation's `isPending`) so users
-  can't submit an unchanged record. Read `isDirty` via a destructured
-  `formState` in the owning component, per the destructuring rule below.
+  `!isDirty` (in addition to the mutation's `isPending`) so users can't submit an
+  unchanged record. Read `isDirty` via a destructured `formState` in the owning
+  component (`const { isDirty } = form.formState`).
 
 ## Controlled inputs: never let `value` flip to `undefined`
 
@@ -484,14 +521,18 @@ text because React abandoned the DOM value. `value={field.value ?? undefined}` i
 a bug, not a fix.
 
 - Text fields: default to `''`, never `null`/`undefined`.
-- **Normalize `null` from the API at the form boundary** (`growthPercent ?? ''`
-  when building defaults) and convert back on submit (`'' → null`). Do not paper
-  over a `null` default with a `placeholder` that looks like a value: the user
-  sees "50", the form holds `null`, and every downstream comparison
-  (`defaultValues.growthPercent !== watched` → `null !== 50`) reports a permanent
-  phantom change while Cancel silently fails to reset the field.
+- **Normalize `null` from the API at the form boundary** (`partner.website ?? ''`
+  when building `values`/defaults) and convert back on submit (`'' → null`, e.g.
+  `website: values.website || null`). Do not paper over a `null` default with a
+  `placeholder` that looks like a value: the user sees "50", the form holds
+  `null`, and every downstream comparison (`defaultValues.growthPercent !== watched`
+  → `null !== 50`) reports a permanent phantom change while Cancel silently fails
+  to reset the field.
 - Selects/radios: default to `''` or a real option value; checkboxes/switches to
-  `false`.
+  `false`. Color inputs default to a real value (e.g. `'#7c5cff'`).
+- Optional fields (like a website) stay as `''` in the form; validate them with a
+  `refine` that accepts `''` or a valid value, and say "This field is optional" in
+  a `FieldDescription`.
 
 ## Number inputs
 
@@ -546,11 +587,11 @@ type FormValues = z.input<typeof FormSchema>;
 type FormValues = z.infer<typeof FormSchema>;
 ```
 
-A schema with no coerced/transformed fields (plain strings, enums, booleans)
-has identical `input` and `output` shapes, so `z.infer` is still fine there —
-this rule only bites once coercion, `.transform()`, or a sentinel union enters
-the schema, which in practice means: default to `z.input` for any form that
-has a number field built on this skill's sentinel pattern.
+A schema with no coerced/transformed fields (plain strings, enums, booleans,
+emails, URL refinements — as in the partner examples) has identical `input` and
+`output` shapes, so `z.infer` is fine there. This rule only bites once coercion,
+`.transform()`, or a sentinel union enters the schema; default to `z.input` for
+any form that has a number field built on this skill's sentinel pattern.
 
 A nullable API field (`null` = "unset", e.g. a platform default applies)
 doesn't change the in-form sentinel — keep `''` inside the form and convert at
@@ -572,32 +613,77 @@ nullable field fed into the coercing union silently validates empty as `0`.
 Either way it's one sentinel per field, used consistently across defaults,
 schema, `onChange`, rendering, and the submit mapping.
 
+## Submit button
+
+**Use the project's existing `SubmitButton`** for every form's primary action:
+
+```tsx
+import { SubmitButton } from "@nxtagent/common/components/submit-button";
+
+<SubmitButton
+  data-testid="edit-partner-submit-btn"
+  type="submit"
+  isSubmitting={mutation.isPending}
+  disabled={!isDirty || mutation.isPending} // create forms: just mutation.isPending
+>
+  Save changes
+</SubmitButton>;
+```
+
+- `isSubmitting` drives the loading UI; also pass `disabled` so the button can't be
+  double-submitted. Edit forms combine it with `!isDirty`; create forms use
+  `mutation.isPending` alone.
+- Always set `type="submit"`. A full-width create button on a page form uses
+  `className="w-full"`.
+- **Secondary Cancel button** is a plain `Button` from `ui` with `type="button"`,
+  `variant="outline"`, `onClick={onCancel}`, and `disabled={mutation.isPending}`.
+  It sits to the left of the submit button in a `mt-6 flex justify-end gap-2`
+  footer.
+
+**Fallback — only if `SubmitButton` does not exist in the project** (check that the
+import resolves before assuming): use a normal `Button`, disable it while the
+mutation is pending, and swap the label for loading text:
+
+```tsx
+<Button type="submit" disabled={!isDirty || mutation.isPending}>
+  {mutation.isPending ? "Saving…" : "Save changes"}
+</Button>
+```
+
+Never leave a submit button enabled while the mutation is in flight, and never
+roll your own spinner markup when `SubmitButton` is available.
+
 ## Submit and mutations
 
 `onSubmit` receives validated, typed data — trust it; don't re-read via
-`getValues()`. When `FormValues` is typed with `z.input` (see Number inputs
-above), the `onSubmit` parameter is still typed as `z.input` — e.g.
+`getValues()`. Map form values to the API body there, converting sentinels
+(`'' → null`) on the way out. When `FormValues` is typed with `z.input` (see
+Number inputs above), the `onSubmit` parameter is still typed as `z.input` — e.g.
 `age: '' | number` — even though the resolver has already run and the value is
 always a real `number` by the time your handler executes. This is a gap in the
 single-generic `useForm<FormValues>` signature, not a runtime bug: trust the
-value, but don't be surprised if TS still shows the sentinel type inside
-`onSubmit` and requires a narrow (`values.age === '' ? ... : ...`) or a type
-assertion before passing it somewhere that expects a plain `number`. Mutations
-follow Studio conventions: `onSuccess` → `toast.success`
-→ `reset(values)` (or query invalidation when using `values:`), `onError` →
-`toast.error`; pass the mutation's `isPending` to the button's `loading`/`disabled`
-prop, combined with `!form.formState.isDirty` for edit forms (see above). In a
-dialog/sheet form, `onSuccess` calls the `onSuccess` prop to close the overlay
-instead of resetting. Default
-validation `mode: 'onSubmit'` is right for most forms — pick another mode
-deliberately, not by copying.
+value, but expect to narrow (`values.age === '' ? ... : ...`) or assert before
+passing it somewhere that expects a plain `number`.
 
-- `reset(values)` (or query invalidation when using `values:`), `onError` →
-  `toast.error`; pass the mutation's `isPending` to the button's `loading` prop.
-  Default validation `mode: 'onSubmit'` is right for most forms — pick another mode
+Mutation conventions:
+
+- `onSuccess` → `toast.success(...)` → `queryClient.invalidateQueries(...)` →
+  then either `onSuccess?.()` (overlay forms: closes the overlay), or
+  `form.reset()` + navigate (create page forms). With `values:`, invalidation
+  alone re-baselines the form; if the mutation returns the updated resource,
+  `reset(response)`.
+- `onError` → build the message from `err?.data?.message ?? err.message ?? '<fallback>'`
+  and `toast.error(message)`. Type the error as `FetchError<EmptyJsonResponse>`.
+- **Map known server conflicts onto the field they belong to.** For a
+  uniqueness conflict (HTTP 409), call
+  `form.setError('code', { type: 'manual', message })` before the toast, so the
+  message shows under the input and not only in a toast.
+- Pass the mutation's `isPending` to `SubmitButton`'s `isSubmitting`/`disabled`
+  props (see "Submit button").
+- Default validation `mode: 'onSubmit'` is right for most forms — pick another mode
   deliberately, not by copying.
 
-## Lint rules in force (Studio)
+## Lint rules in force
 
 | Rule                                        | Level            | Meaning                                          |
 | ------------------------------------------- | ---------------- | ------------------------------------------------ |
