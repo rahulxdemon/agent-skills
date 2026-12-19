@@ -7,7 +7,7 @@ These templates are **application-neutral**. They contain no permissions, no sto
 - `APP-SPECIFIC`: depends on the application (query-key root `<app-name>`, a parent scope or filter, permission wrappers, layout extras).
 - `FEATURE-SPECIFIC`: depends on the entity (fields, searchable columns, API response shape, copy).
 
-`data-testid` values follow the `data-testid` skill, and the ones here only show the prefix pattern. Imports from `@nxtagent/common` and `@nxtagent/ui` are the shared packages. Imports from `@/api/…` and `@/api-schema/…` are per-feature API files.
+Imports from `@nxtagent/common` and `@nxtagent/ui` are the shared packages. Imports from `@/api/…` and `@/api-schema/…` are per-feature API files.
 
 **Parent scope (optional).** If the application scopes records to a parent (for example the active tenant), add a `parentId`/parent prop to `<Singular>List`, `<Singular>ListWrapper`, `<Singular>ListItem`, `New<Singular>Sheet` and `New<Singular>Form`, and pass it into the query params and the create mutation. Do not bake it into the base templates.
 
@@ -56,17 +56,15 @@ export function <Singular>List() {
       <div className='flex items-center justify-start gap-4'>
         <SearchInput
           name='<plural>-search'
-          data-testid='<plural>-search'
           value={search}
           onChange={(value) => setSearch(String(value))}
           placeholder='Search <singular> by name or code...' // FEATURE-SPECIFIC: searchable fields
         />
-        <StatusSelect dataTestId='<plural>-status-select' value={status} onValueChange={setStatus} />
+        <StatusSelect value={status} onValueChange={setStatus} />
         <RefreshQueryButton
           className='ml-auto'
           queryKey={['<app-name>', '<singular>', 'get-all-<plural>']} // APP-SPECIFIC: <app-name>
           variant='outline'
-          data-testid='<plural>-refresh-btn'
         />
       </div>
       <<Singular>ListWrapper filters={{ search, status }} />
@@ -119,7 +117,7 @@ export function <Singular>ListWrapper({ filters: { search, status } }: <Singular
 
   if (all<Plural>.length === 0) {
     return (
-      <div className='rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground' data-testid='<plural>-list-empty-state'>
+      <div className='rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground'>
         {status === 'ALL' ? (
           <>
             No <plural> have been created yet.
@@ -133,16 +131,16 @@ export function <Singular>ListWrapper({ filters: { search, status } }: <Singular
 
   if (<plural>.length === 0) {
     return (
-      <div className='rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground' data-testid='<plural>-list-no-results-state'>
-        No <plural> match “<span data-testid='<plural>-list-no-results-query'>{search.trim()}</span>”. Try a different search term.
+      <div className='rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground'>
+        No <plural> match “{search.trim()}”. Try a different search term.
       </div>
     );
   }
 
   return (
-    <div className='grid grid-cols-1 gap-4 lg:grid-cols-2' data-testid='<plural>-list'>
-      {<plural>.map((<singular>, index) => (
-        <<Singular>ListItem key={<singular>.id} <singular>={<singular>} index={index} />
+    <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
+      {<plural>.map((<singular>) => (
+        <<Singular>ListItem key={<singular>.id} <singular>={<singular>} />
       ))}
     </div>
   );
@@ -155,10 +153,9 @@ function <Singular>ListSkeleton() {
       role='status'
       aria-label='Loading <plural>'
       aria-busy='true'
-      data-testid='<plural>-list-loading'
     >
       {Array.from({ length: 4 }, (_, index) => (
-        <Card key={index} data-testid={`<plural>-list-skeleton-${index}`}>
+        <Card key={index}>
           <CardHeader>
             <Skeleton className='h-5 w-48' />
             <Skeleton className='h-4 w-32' />
@@ -184,13 +181,12 @@ The four states, in this order, are always: loading, error, empty (nothing exist
 ```tsx
 interface <Singular>ListItemProps {
   <singular>: <Singular>;
-  index: number;
 }
 
-export function <Singular>ListItem({ <singular>, index }: <Singular>ListItemProps) { /* FEATURE-SPECIFIC */ }
+export function <Singular>ListItem({ <singular> }: <Singular>ListItemProps) { /* FEATURE-SPECIFIC */ }
 ```
 
-It renders `Edit<Singular>DetailsDialog` and `Toggle<Singular>StatusAlert` and passes them `<singular>` and `index`.
+It renders `Edit<Singular>DetailsDialog` and `Toggle<Singular>StatusAlert` and passes them `<singular>`.
 
 ---
 
@@ -206,24 +202,23 @@ import { Edit<Singular>DetailsForm } from '@/features/<plural>/forms/edit-<singu
 
 interface Edit<Singular>DetailsDialogProps {
   <singular>: <Singular>;
-  index: number;
 }
 
-export function Edit<Singular>DetailsDialog({ <singular>, index }: Edit<Singular>DetailsDialogProps) {
+export function Edit<Singular>DetailsDialog({ <singular> }: Edit<Singular>DetailsDialogProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant='ghost' size='icon-sm' aria-label={`Edit ${<singular>.name}`} data-testid={`<singular>-${index}-edit-btn`}>
+        <Button variant='ghost' size='icon-sm' aria-label={`Edit ${<singular>.name}`}>
           <Pencil />
         </Button>
       </DialogTrigger>
-      <DialogContent className='sm:max-w-2xl' data-testid={`<singular>-${index}-edit-dialog-content`}>
+      <DialogContent className='sm:max-w-2xl'>
         <DialogHeader>
-          <DialogTitle data-testid='edit-<singular>-dialog-title'>Edit <singular> details</DialogTitle>
+          <DialogTitle>Edit <singular> details</DialogTitle>
           <DialogDescription>
-            Update <span data-testid={`<singular>-${index}-edit-dialog-<singular>-name`}>{<singular>.name}</span>.
+            Update {<singular>.name}.
           </DialogDescription>
         </DialogHeader>
         <Edit<Singular>DetailsForm <singular>={<singular>} onSuccess={() => setOpen(false)} onCancel={() => setOpen(false)} />
@@ -261,14 +256,12 @@ import type { <Singular> } from '@/api-schema/<singular>';
 
 interface Toggle<Singular>StatusAlertProps {
   <singular>: <Singular>;
-  index: number;
   isActive: boolean;
 }
 
-export function Toggle<Singular>StatusAlert({ <singular>, index, isActive }: Toggle<Singular>StatusAlertProps) {
+export function Toggle<Singular>StatusAlert({ <singular>, isActive }: Toggle<Singular>StatusAlertProps) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
-  const idPrefix = `<singular>-${index}`;
   const action = isActive ? 'Deactivate' : 'Activate';
   const mutation = useMutation({
     mutationFn: update<Singular>DetailsApi,
@@ -287,27 +280,26 @@ export function Toggle<Singular>StatusAlert({ <singular>, index, isActive }: Tog
       <AlertDialogTrigger asChild>
         <Button variant={'ghost'} size={'icon-sm'} asChild>
           <div className='inline-flex'>
-            <StatusSwitch checked={isActive} aria-label={`${action} ${<singular>.name}`} data-testid={`${idPrefix}-toggle-status-switch`} />
+            <StatusSwitch checked={isActive} aria-label={`${action} ${<singular>.name}`} />
           </div>
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent data-testid={`${idPrefix}-toggle-status-alert-content`}>
+      <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle data-testid='toggle-<singular>-status-title'>{action} <singular>?</AlertDialogTitle>
-          <AlertDialogDescription data-testid='toggle-<singular>-status-description'>
-            {action} <span data-testid={`${idPrefix}-toggle-status-<singular>-name`}>{<singular>.name}</span>? You can{' '}
+          <AlertDialogTitle>{action} <singular>?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {action} {<singular>.name}? You can{' '}
             {isActive ? 'activate' : 'deactivate'} it again later.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={mutation.isPending} data-testid='toggle-<singular>-status-cancel-btn'>
+          <AlertDialogCancel disabled={mutation.isPending}>
             Cancel
           </AlertDialogCancel>
           <SubmitButton
             type='button'
             variant={isActive ? 'destructive' : 'default'}
             isSubmitting={mutation.isPending}
-            data-testid='toggle-<singular>-status-confirm-btn'
             onClick={() =>
               mutation.mutate({
                 params: { <singular>_id: <singular>.id },
@@ -341,14 +333,14 @@ export function New<Singular>Sheet() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button data-testid='<plural>-new-<singular>-btn'>
+        <Button>
           <Plus /> New <singular>
         </Button>
       </SheetTrigger>
-      <SheetContent className='w-full data-[side=right]:sm:max-w-2xl' data-testid='new-<singular>-sheet'>
+      <SheetContent className='w-full data-[side=right]:sm:max-w-2xl'>
         <SheetHeader>
-          <SheetTitle data-testid='new-<singular>-sheet-title'>Add new <singular></SheetTitle>
-          <SheetDescription data-testid='new-<singular>-sheet-description'>
+          <SheetTitle>Add new <singular></SheetTitle>
+          <SheetDescription>
             Enter the <singular> details below.
           </SheetDescription>
         </SheetHeader>
@@ -381,14 +373,14 @@ const mutation = useMutation({
 });
 
 return (
-  <form data-testid='new-<singular>-form' onSubmit={form.handleSubmit(onSubmit)} className='flex flex-1 flex-col gap-6 overflow-y-auto'>
+  <form onSubmit={form.handleSubmit(onSubmit)} className='flex flex-1 flex-col gap-6 overflow-y-auto'>
     <FieldGroup className='gap-6 px-4'>{/* FEATURE-SPECIFIC: <Controller /> fields */}</FieldGroup>
     <SheetFooter className='border-t'>
-      <SubmitButton type='submit' data-testid='new-<singular>-submit-btn' isSubmitting={mutation.isPending}>
+      <SubmitButton type='submit' isSubmitting={mutation.isPending}>
         Create <singular>
       </SubmitButton>
       <SheetClose asChild>
-        <Button type='button' variant='outline' onClick={onCancel} disabled={mutation.isPending} data-testid='new-<singular>-cancel-btn'>
+        <Button type='button' variant='outline' onClick={onCancel} disabled={mutation.isPending}>
           Cancel
         </Button>
       </SheetClose>
@@ -413,15 +405,15 @@ const mutation = useMutation({
 });
 
 return (
-  <form data-testid='edit-<singular>-form' onSubmit={form.handleSubmit(onSubmit)} className='space-y-4'>
+  <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-4'>
     <FieldGroup className='gap-4'>{/* FEATURE-SPECIFIC: <Controller /> fields */}</FieldGroup>
     <div className='mt-6 flex justify-end gap-2'>
       <DialogClose asChild>
-        <Button data-testid='edit-<singular>-cancel-btn' type='button' variant='outline' disabled={mutation.isPending} onClick={onCancel}>
+        <Button type='button' variant='outline' disabled={mutation.isPending} onClick={onCancel}>
           Cancel
         </Button>
       </DialogClose>
-      <SubmitButton type='submit' data-testid='edit-<singular>-submit-btn' isSubmitting={mutation.isPending} disabled={!form.formState.isDirty}>
+      <SubmitButton type='submit' isSubmitting={mutation.isPending} disabled={!form.formState.isDirty}>
         Save changes
       </SubmitButton>
     </div>

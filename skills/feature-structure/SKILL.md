@@ -1,24 +1,36 @@
 ---
 name: feature-structure
-description: Folder structure, file naming, and component naming for a feature under `src/features/<feature>/` in the admin apps (vertical slicing — each feature owns its own components, forms, and data). Use this skill whenever you create a new feature or add a file to an existing one (list page, "new" sheet, edit dialog, status toggle alert, form, validation constants), or when deciding which sub-directory a file belongs in. Covers only structure and naming; it does not cover list-item JSX, permissions, data-testid, form internals, or query/mutation framing (use the dedicated skills for those).
+description: Folder structure, file naming, and component naming for a feature under `src/features/<feature>/` in any React application, whatever its role or audience: admin, customer-facing, internal tools, and so on (vertical slicing — each feature owns its own components, forms, and data). Use this skill whenever you create a new feature or add a file to an existing one (list page, "new" sheet, edit dialog, status toggle alert, form, validation constants), or when deciding which sub-directory a file belongs in. Covers only structure and naming; it does not cover list-item JSX, permissions, form internals, or query/mutation framing (use the dedicated skills for those).
 ---
 
 # Feature structure
 
 Features are sliced **vertically**: everything a feature needs lives inside its own folder. Nothing is shared horizontally between features except through `src/features/shared/`.
 
-Reference implementations: `src/features/campuses/` and `src/features/institutes/`.
+This structure applies to every application in the monorepo, regardless of its role (admin, student-facing, staff, etc.). Nothing in it depends on a specific app. App-specific concerns (permissions, parent scope, query-key root) are left to the application.
 
 ## Placeholders
 
-| Placeholder | Meaning | Campuses example | Institutes example |
+| Placeholder | Meaning | Example 1 | Example 2 |
 |---|---|---|---|
-| `<plural>` | kebab-case plural, the feature folder name | `campuses` | `institutes` |
-| `<singular>` | kebab-case singular | `campus` | `institute` |
-| `<Plural>` | PascalCase plural | `Campuses` | `Institutes` |
-| `<Singular>` | PascalCase singular | `Campus` | `Institute` |
+| `<plural>` | kebab-case plural, the feature folder name | `invoices` | `categories` |
+| `<singular>` | kebab-case singular | `invoice` | `category` |
+| `<Plural>` | PascalCase plural | `Invoices` | `Categories` |
+| `<Singular>` | PascalCase singular | `Invoice` | `Category` |
+| `<SINGULAR>` | SCREAMING_SNAKE_CASE singular | `INVOICE` | `CATEGORY` |
 
-Derive the plural and singular properly (`campus` → `campuses`, `category` → `categories`). Do not just append `s`.
+Derive the plural and singular properly (`category` → `categories`, `status` → `statuses`). Do not just append `s`.
+
+## Optional pieces
+
+Not every feature needs every file. Drop what the entity does not have:
+
+- No create flow → skip `new/` and `forms/new-…-form.tsx`.
+- No edit flow → skip `edit-…-details-dialog.tsx` and `forms/edit-…-details-form.tsx`.
+- No active/inactive status → skip `toggle-…-status-alert.tsx` and remove `StatusSelect` and the `status` filter from the list and wrapper.
+- Read-only feature → keep only `base`, `list`, `list-wrapper`, `list-item` (and `data/` if needed).
+
+The names and sub-directories of the files you do keep never change.
 
 ## Layout
 
@@ -100,13 +112,12 @@ Rules of thumb:
 ```ts
 <Singular>List         { /* none by default; add a parent-scope prop only if the app needs one */ }
 <Singular>ListWrapper  { filters: { search: string; status: StatusSelectValue } }
-<Singular>ListItem     { <singular>: <Singular>; index: number }
-Edit<Singular>DetailsDialog / Toggle<Singular>StatusAlert  { <singular>: <Singular>; index: number }
+<Singular>ListItem     { <singular>: <Singular> }
+Edit<Singular>DetailsDialog / Toggle<Singular>StatusAlert  { <singular>: <Singular> }
 New<Singular>Form      { onSuccess: () => void; onCancel: () => void }
 Edit<Singular>DetailsForm { <singular>: <Singular>; onSuccess: () => void; onCancel: () => void }
 ```
 
-`index` is passed down from the list so child elements can build positional ids, such as `` `<singular>-${index}-…` ``.
 
 ## Imports
 
@@ -122,7 +133,7 @@ A feature consumes these but does not own them. Create them in their own locatio
 - `src/api-schema/<singular>.ts` — zod schemas and types for the entity (`<Singular>`).
 - `src/routes/.../<plural>/index.tsx` — the route, which renders `<Base<Plural> />`.
 
-Query keys follow `['<app-name>', '<singular>', '<operation>']`, where `<app-name>` is the application's own name (for example `['operations-admin', 'campus', 'get-all-campuses']` in the operations-admin app). Use the same key in the list refresh button, the mutation `invalidateQueries`, and the query options.
+Query keys follow `['<app-name>', '<singular>', '<operation>']`, where `<app-name>` is the application's own name (for example `['my-app', 'invoice', 'get-all-invoices']`). Use the same key in the list refresh button, the mutation `invalidateQueries`, and the query options.
 
 ## Checklist for a new feature
 
